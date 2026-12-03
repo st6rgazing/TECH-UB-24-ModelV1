@@ -180,16 +180,28 @@ def chronological_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 # ── Model ─────────────────────────────────────────────────────────────────────
 
 def fit_model(train: pd.DataFrame) -> XGBRegressor:
+    # Hold out the last 20 % of training dates for early stopping.
+    # Chronological so the val set is always in the future relative to tr.
+    dates      = np.sort(train["date"].unique())
+    val_cutoff = dates[int(len(dates) * 0.80)]
+    tr         = train[train["date"] < val_cutoff]
+    val        = train[train["date"] >= val_cutoff]
+
     model = XGBRegressor(
-        n_estimators=400,
+        n_estimators=1000,          # upper bound; early stopping finds the real number
         max_depth=3,
         learning_rate=0.05,
         subsample=0.8,
         colsample_bytree=0.8,
         random_state=42,
         verbosity=0,
+        early_stopping_rounds=30,
     )
-    model.fit(train[FEATURES], train[TARGET])
+    model.fit(
+        tr[FEATURES], tr[TARGET],
+        eval_set=[(val[FEATURES], val[TARGET])],
+        verbose=False,
+    )
     return model
 
 
@@ -265,7 +277,8 @@ def main() -> None:
         model         = fit_model(train)
         metrics       = evaluate(model, train, test, avg_price, article)
         results.append(metrics)
-        print(f"  {article:<26}  adj_R²(tr)={metrics['adj_r2_train']:.3f}  adj_R²(te)={metrics['adj_r2_test']:.3f}")
+        trees = model.best_iteration + 1
+        print(f"  {article:<26}  adj_R²(tr)={metrics['adj_r2_train']:.3f}  adj_R²(te)={metrics['adj_r2_test']:.3f}  trees={trees}")
 
     # ── Summary table ────────────────────────────────────────────────────────
     W = 26
