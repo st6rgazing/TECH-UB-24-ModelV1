@@ -39,6 +39,22 @@ SCHOOL_HOLIDAYS_ZONE_C = [
 
 TRAIN_FRAC = 0.70
 
+FEATURES = [
+    "day_of_week",
+    "month",
+    "week_of_year",
+    "is_weekend",
+    "is_jour_ferie",
+    "is_vacances",
+    "is_first_half",
+    "temp_c",
+    "precip_mm",
+    "is_raining",
+    "lag_7",
+    "rolling_4w",
+]
+TARGET = "qty"
+
 
 # ── Data loading ─────────────────────────────────────────────────────────────
 
@@ -146,3 +162,14 @@ def add_lag_features(df: pd.DataFrame) -> pd.DataFrame:
     df = pd.concat(parts).sort_values(["article", "date"]).reset_index(drop=True)
     df = df.dropna(subset=["lag_7", "rolling_4w"])
     return df
+
+
+# ── Train / test split ────────────────────────────────────────────────────────
+
+def chronological_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Split by date so the test set is always in the future relative to train."""
+    dates  = np.sort(df["date"].unique())
+    cutoff = dates[int(len(dates) * TRAIN_FRAC)]
+    train  = df[df["date"] < cutoff].copy()
+    test   = df[df["date"] >= cutoff].copy()
+    return train, test
