@@ -13,6 +13,7 @@ import pathlib
 import holidays as hol_lib
 import numpy as np
 import pandas as pd
+from xgboost import XGBRegressor
 
 DATA_PATH    = pathlib.Path(__file__).parent / "bakery_sales.csv"
 WEATHER_PATH = pathlib.Path(__file__).parent / "weather_paris.csv"
@@ -173,3 +174,26 @@ def chronological_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     train  = df[df["date"] < cutoff].copy()
     test   = df[df["date"] >= cutoff].copy()
     return train, test
+
+
+# ── Model ─────────────────────────────────────────────────────────────────────
+
+def fit_model(train: pd.DataFrame) -> XGBRegressor:
+    model = XGBRegressor(
+        n_estimators=400,
+        max_depth=4,
+        learning_rate=0.05,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        random_state=42,
+        verbosity=0,
+    )
+    model.fit(train[FEATURES], train[TARGET])
+    return model
+
+
+def adj_r2(r2: float, n: int, k: int) -> float:
+    """Adjusted R² penalising for number of features k."""
+    if n <= k + 1:
+        return float("nan")
+    return 1 - (1 - r2) * (n - 1) / (n - k - 1)
