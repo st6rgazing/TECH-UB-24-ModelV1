@@ -66,3 +66,20 @@ def load_daily(data_path: pathlib.Path) -> tuple[pd.DataFrame, dict]:
         .rename(columns={"Quantity": "qty"})
     )
     return daily, avg_price
+
+
+# ── Weather ───────────────────────────────────────────────────────────────────
+
+def load_daily_weather(weather_path: pathlib.Path) -> pd.DataFrame | None:
+    """Aggregate hourly weather to daily mean temp and total precip."""
+    if not weather_path.exists():
+        return None
+    wx = pd.read_csv(weather_path, parse_dates=["datetime"])
+    wx["date"] = wx["datetime"].dt.normalize()
+    daily_wx = (
+        wx.groupby("date")
+        .agg(temp_c=("temp_c", "mean"), precip_mm=("precip_mm", "sum"))
+        .reset_index()
+    )
+    daily_wx["is_raining"] = (daily_wx["precip_mm"] > 0.5).astype(int)
+    return daily_wx
