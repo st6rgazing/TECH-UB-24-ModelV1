@@ -123,3 +123,26 @@ def merge_weather(daily: pd.DataFrame, daily_wx: pd.DataFrame | None) -> pd.Data
     df["precip_mm"] = df["precip_mm"].fillna(0.0)
     df["is_raining"]= df["is_raining"].fillna(0).astype(int)
     return df
+
+
+# ── Lag features (leakage-safe) ───────────────────────────────────────────────
+
+def add_lag_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Per-product lag features, always looking at least 7 days into the past.
+      lag_7      — qty exactly 7 days ago (same weekday last week)
+      rolling_4w — 4-week rolling mean ending 7 days ago (28 observations)
+
+    Rows where either feature is undefined (first ~35 days per product) are
+    dropped so the model only trains on rows with full information.
+    """
+    parts = []
+    for _, grp in df.groupby("article"):
+        grp = grp.sort_values("date").copy()
+        shifted        = grp["qty"].shift(7)
+        grp["lag_7"]      = shifted
+        grp["rolling_4w"] = shifted.rolling(28, min_periods=14).mean()
+        parts.append(grp)
+    df = pd.concat(parts).sort_values(["article", "date"]).reset_index(drop=True)
+    df = df.dropna(subset=["lag_7", "rolling_4w"])
+    return df
