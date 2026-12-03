@@ -37,3 +37,32 @@ SCHOOL_HOLIDAYS_ZONE_C = [
 ]
 
 TRAIN_FRAC = 0.70
+
+
+# ── Data loading ─────────────────────────────────────────────────────────────
+
+def _parse_price(s: str) -> float:
+    return float(str(s).replace("\xa0", "").replace(" ", "").replace("€", "").replace(",", ".").strip())
+
+
+def load_daily(data_path: pathlib.Path) -> tuple[pd.DataFrame, dict]:
+    """Return (daily_qty_per_product, avg_unit_price_per_product)."""
+    df = pd.read_csv(data_path)
+    df["date"]       = pd.to_datetime(df["date"])
+    df["unit_price"] = df["unit_price"].apply(_parse_price)
+
+    avg_price = (
+        df[df["article"].isin(TOP_PRODUCTS)]
+        .groupby("article")["unit_price"]
+        .mean()
+        .to_dict()
+    )
+
+    daily = (
+        df[df["article"].isin(TOP_PRODUCTS)]
+        .groupby(["date", "article"])["Quantity"]
+        .sum()
+        .reset_index()
+        .rename(columns={"Quantity": "qty"})
+    )
+    return daily, avg_price
