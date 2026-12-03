@@ -13,6 +13,7 @@ import pathlib
 import holidays as hol_lib
 import numpy as np
 import pandas as pd
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from xgboost import XGBRegressor
 
 DATA_PATH    = pathlib.Path(__file__).parent / "bakery_sales.csv"
@@ -197,3 +198,49 @@ def adj_r2(r2: float, n: int, k: int) -> float:
     if n <= k + 1:
         return float("nan")
     return 1 - (1 - r2) * (n - 1) / (n - k - 1)
+
+
+# ── Evaluation ────────────────────────────────────────────────────────────────
+
+def evaluate(
+    model: XGBRegressor,
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    avg_price: dict,
+    article: str,
+) -> dict:
+    k = len(FEATURES)
+
+    pred_train = model.predict(train[FEATURES])
+    pred_test  = model.predict(test[FEATURES])
+
+    r2_tr  = r2_score(train[TARGET], pred_train)
+    r2_te  = r2_score(test[TARGET],  pred_test)
+    rmse   = np.sqrt(mean_squared_error(test[TARGET], pred_test))
+    mae    = mean_absolute_error(test[TARGET], pred_test)
+
+    # Baseline: always predict the training mean
+    baseline   = np.full(len(test), train[TARGET].mean())
+    r2_base    = r2_score(test[TARGET], baseline)
+    rmse_base  = np.sqrt(mean_squared_error(test[TARGET], baseline))
+
+    price      = avg_price.get(article, 1.0)
+    rev_pred   = float(pred_test.mean()) * price
+    rev_true   = float(test[TARGET].mean()) * price
+
+    return {
+        "article":          article,
+        "train_days":       len(train),
+        "test_days":        len(test),
+        "adj_r2_train":     adj_r2(r2_tr, len(train), k),
+        "adj_r2_test":      adj_r2(r2_te, len(test),  k),
+        "r2_baseline":      r2_base,
+        "rmse_test":        rmse,
+        "rmse_baseline":    rmse_base,
+        "mae_test":         mae,
+        "avg_pred_qty":     float(pred_test.mean()),
+        "avg_true_qty":     float(test[TARGET].mean()),
+        "avg_pred_rev_eur": rev_pred,
+        "avg_true_rev_eur": rev_true,
+        "unit_price_eur":   price,
+    }
