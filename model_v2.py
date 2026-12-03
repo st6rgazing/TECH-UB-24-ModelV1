@@ -182,7 +182,7 @@ def chronological_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 def fit_model(train: pd.DataFrame) -> XGBRegressor:
     model = XGBRegressor(
         n_estimators=400,
-        max_depth=4,
+        max_depth=3,
         learning_rate=0.05,
         subsample=0.8,
         colsample_bytree=0.8,
@@ -244,3 +244,56 @@ def evaluate(
         "avg_true_rev_eur": rev_true,
         "unit_price_eur":   price,
     }
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+
+def main() -> None:
+    daily, avg_price = load_daily(DATA_PATH)
+    daily_wx         = load_daily_weather(WEATHER_PATH)
+    df               = merge_weather(daily, daily_wx)
+    df               = add_calendar_features(df)
+    df               = add_lag_features(df)
+
+    date_range = f"{df['date'].min().date()} → {df['date'].max().date()}"
+    print(f"Dataset: {date_range}  |  {len(FEATURES)} features  |  70/30 chronological split\n")
+
+    results = []
+    for article in TOP_PRODUCTS:
+        prod          = df[df["article"] == article]
+        train, test   = chronological_split(prod)
+        model         = fit_model(train)
+        metrics       = evaluate(model, train, test, avg_price, article)
+        results.append(metrics)
+        print(f"  {article:<26}  adj_R²(tr)={metrics['adj_r2_train']:.3f}  adj_R²(te)={metrics['adj_r2_test']:.3f}")
+
+    # ── Summary table ────────────────────────────────────────────────────────
+    W = 26
+    header = (
+        f"\n{'Product':<{W}} {'AdjR²(tr)':>10} {'AdjR²(te)':>10} {'R²(base)':>10}"
+        f" {'RMSE':>7} {'RMSEbase':>9} {'MAE':>7}"
+        f" {'PredQty':>8} {'TrueQty':>8} {'PredRev€':>9} {'TrueRev€':>9}"
+    )
+    print("\n" + "═" * len(header.lstrip("\n")))
+    print(header)
+    print("─" * len(header.lstrip("\n")))
+    for r in results:
+        print(
+            f"{r['article']:<{W}}"
+            f" {r['adj_r2_train']:>10.3f}"
+            f" {r['adj_r2_test']:>10.3f}"
+            f" {r['r2_baseline']:>10.3f}"
+            f" {r['rmse_test']:>7.1f}"
+            f" {r['rmse_baseline']:>9.1f}"
+            f" {r['mae_test']:>7.1f}"
+            f" {r['avg_pred_qty']:>8.1f}"
+            f" {r['avg_true_qty']:>8.1f}"
+            f" {r['avg_pred_rev_eur']:>9.2f}"
+            f" {r['avg_true_rev_eur']:>9.2f}"
+        )
+    print("═" * len(header.lstrip("\n")))
+    print(f"\nRevenue = avg daily qty × avg unit price (€).  Baseline = train-mean predictor.")
+
+
+if __name__ == "__main__":
+    main()
