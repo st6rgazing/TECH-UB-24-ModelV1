@@ -10,6 +10,7 @@ they can never see the target date.
 
 import pathlib
 
+import holidays as hol_lib
 import numpy as np
 import pandas as pd
 
@@ -83,3 +84,42 @@ def load_daily_weather(weather_path: pathlib.Path) -> pd.DataFrame | None:
     )
     daily_wx["is_raining"] = (daily_wx["precip_mm"] > 0.5).astype(int)
     return daily_wx
+
+
+# ── France calendar features ──────────────────────────────────────────────────
+
+def _school_holiday_set() -> set:
+    dates: set = set()
+    for start, end in SCHOOL_HOLIDAYS_ZONE_C:
+        for d in pd.date_range(start, end):
+            dates.add(d.normalize())
+    return dates
+
+
+def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Add jour_ferie, vacances scolaires Zone C, week_of_year, is_first_half."""
+    fr_hols   = hol_lib.France()
+    school_hols = _school_holiday_set()
+
+    df = df.copy()
+    df["day_of_week"]   = df["date"].dt.dayofweek
+    df["month"]         = df["date"].dt.month
+    df["week_of_year"]  = df["date"].dt.isocalendar().week.astype(int)
+    df["is_weekend"]    = (df["day_of_week"] >= 5).astype(int)
+    df["is_jour_ferie"] = df["date"].apply(lambda d: d in fr_hols).astype(int)
+    df["is_vacances"]   = df["date"].apply(lambda d: d in school_hols).astype(int)
+    df["is_first_half"] = (df["date"].dt.day <= 15).astype(int)
+    return df
+
+
+def merge_weather(daily: pd.DataFrame, daily_wx: pd.DataFrame | None) -> pd.DataFrame:
+    if daily_wx is None:
+        daily["temp_c"]     = 12.0
+        daily["precip_mm"]  = 0.0
+        daily["is_raining"] = 0
+        return daily
+    df = daily.merge(daily_wx, on="date", how="left")
+    df["temp_c"]    = df["temp_c"].fillna(df["temp_c"].mean())
+    df["precip_mm"] = df["precip_mm"].fillna(0.0)
+    df["is_raining"]= df["is_raining"].fillna(0).astype(int)
+    return df
