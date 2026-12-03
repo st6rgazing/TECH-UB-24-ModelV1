@@ -51,7 +51,6 @@ FEATURES = [
     "is_first_half",
     "temp_c",
     "precip_mm",
-    "is_raining",
     "lag_7",
     "rolling_4w",
 ]
@@ -100,7 +99,6 @@ def load_daily_weather(weather_path: pathlib.Path) -> pd.DataFrame | None:
         .agg(temp_c=("temp_c", "mean"), precip_mm=("precip_mm", "sum"))
         .reset_index()
     )
-    daily_wx["is_raining"] = (daily_wx["precip_mm"] > 0.5).astype(int)
     return daily_wx
 
 
@@ -132,14 +130,12 @@ def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def merge_weather(daily: pd.DataFrame, daily_wx: pd.DataFrame | None) -> pd.DataFrame:
     if daily_wx is None:
-        daily["temp_c"]     = 12.0
-        daily["precip_mm"]  = 0.0
-        daily["is_raining"] = 0
+        daily["temp_c"]    = 12.0
+        daily["precip_mm"] = 0.0
         return daily
     df = daily.merge(daily_wx, on="date", how="left")
     df["temp_c"]    = df["temp_c"].fillna(df["temp_c"].mean())
     df["precip_mm"] = df["precip_mm"].fillna(0.0)
-    df["is_raining"]= df["is_raining"].fillna(0).astype(int)
     return df
 
 
