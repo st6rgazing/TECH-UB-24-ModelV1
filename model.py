@@ -215,13 +215,13 @@ def predict_and_decide(model, df_template: pd.DataFrame, features: list[str],
 def quantify_value(metrics: dict, train: pd.DataFrame) -> None:
     """
     Assumptions (labelled):
-      • Over-prediction (bake too much) → waste cost = 25% of error  [assumption]
-      • Under-prediction (sell out)     → stockout cost = 30% of error [assumption]
+      • Over-prediction (bake too much) → waste cost = 50% of error  [assumption]
+      • Under-prediction (sell out)     → stockout cost = 130% of error [assumption]
       • ~200 baking decisions per month                               [assumption]
-    Rates applied row-by-row: over-predictions use 25%, under-predictions use 30%.
+    Rates applied row-by-row: over-predictions use 50%, under-predictions use 130%.
     """
-    waste_rate   = 0.25
-    miss_rate    = 0.30
+    waste_rate   = 0.50
+    miss_rate    = 1.30
     decisions_mo = 200
 
     def row_cost(y_true, y_pred):
