@@ -42,10 +42,12 @@ SCHOOL_HOLIDAYS_ZONE_C = [
 TRAIN_FRAC = 0.70
 
 DOW_COLS = ["is_mon", "is_tue", "is_wed", "is_thu", "is_fri", "is_sat", "is_sun"]
+MONTH_COLS = ["is_jan", "is_feb", "is_mar", "is_apr", "is_may", "is_jun",
+              "is_jul", "is_aug", "is_sep", "is_oct", "is_nov", "is_dec"]
 
 FEATURES = [
     *DOW_COLS,                # day of the week, one-hot
-    "month",
+    *MONTH_COLS,              # month, one-hot
     "is_jour_ferie",
     "is_vacances",
     "temp_c",
@@ -125,6 +127,8 @@ def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
     df["is_first_half"] = (df["date"].dt.day <= 15).astype(int)
     for i, col in enumerate(DOW_COLS):
         df[col] = (df["day_of_week"] == i).astype(int)
+    for i, col in enumerate(MONTH_COLS, start=1):
+        df[col] = (df["month"] == i).astype(int)
     return df
 
 
