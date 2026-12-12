@@ -3,8 +3,8 @@ MISE — v2  Per-product XGBoost
 Predicts daily quantity sold for each of the top-5 baking products.
 Revenue is derived as predicted_qty × average unit price.
 
-Anti-leakage guarantee: train/test split is strictly chronological
-(earliest 70 % for training) and all lag features are shifted so
+Anti-leakage guarantee: train/test split holds out whole calendar weeks
+(random 30 %, balanced by month), and all lag features are shifted so
 they can never see the target date.
 """
 
@@ -14,6 +14,7 @@ import holidays as hol_lib
 import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
 from xgboost import XGBRegressor
 
 DATA_PATH    = pathlib.Path(__file__).parent / "bakery_sales.csv"
@@ -175,11 +176,9 @@ def add_lag_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def chronological_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Split by date so the test set is always in the future relative to train."""
-    dates  = np.sort(df["date"].unique())
-    cutoff = dates[int(len(dates) * TRAIN_FRAC)]
-    train  = df[df["date"] < cutoff].copy()
-    test   = df[df["date"] >= cutoff].copy()
-    return train, test
+    train_dates, _ = train_test_split(np.sort(df["date"].unique()), train_size=TRAIN_FRAC, shuffle=False)
+    is_train = df["date"].isin(train_dates)
+    return df[is_train].copy(), df[~is_train].copy()
 
 
 SPLIT_SEED = 42
@@ -190,17 +189,13 @@ def _random_weeks(dates: np.ndarray, frac: float, seed: int) -> np.ndarray:
 
     Whole weeks, not single days: neighbouring days sell alike, so a random
     day split would let the model see the day before and after each test day.
-    The same share is taken from every calendar month, so no season is over-
-    or under-represented.
+    The weeks themselves are split, stratified by the month each starts in, so
+    every month gives up its share of weeks and the result depends only on
+    which weeks are present (the same for every product).
     """
     weeks  = pd.to_datetime(dates).to_period("W")
     unique = pd.PeriodIndex(np.unique(weeks))
-    rng    = np.random.default_rng(seed)
-    picked = []
-    for month in range(1, 13):
-        in_month = unique[unique.start_time.month == month]
-        n = int(round(len(in_month) * frac))
-        picked.extend(rng.choice(in_month, size=n, replace=False))
+    _, picked = train_test_split(unique, test_size=frac, stratify=unique.start_time.month, random_state=seed)
     return np.isin(weeks, picked)
 
 
